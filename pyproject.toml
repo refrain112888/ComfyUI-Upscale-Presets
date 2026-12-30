@@ -1,6 +1,6 @@
 [project]
 name = "upscale-presets"
-version = "1.1.0"
+version = "1.1.1"
 description = "Size presets (1K/1.5K/2K) and logo/photo prompt switch for Qwen-Image 2.1 upscale workflows"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"

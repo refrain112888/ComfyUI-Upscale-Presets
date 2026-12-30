@@ -57,10 +57,9 @@ Qwen-Image 2.1 的画布必须是 **32 的倍数**：`ImageScaleToTotalPixels` �
 **1536×1536**（横向被拉宽约 1.3%），直接保存就是变形的。官方文档也提醒：编辑时采样画布要贴近
 （和）参考图缩放后的尺寸，否则 "the edit can shift"。完整做法：
 
-1. `TextEncodeQwenImage21` 的 `resolution` 设 **0** —— 参考图保持自己的像素尺寸（已和画布一致），
-   几何不会错位；
-2. 采样完用 `ImageScale`，`width` / `height` 接 `final_width` / `final_height`，`crop` 用 `disabled`，
-   把图缩回原图的精确比例。
+不需要动参考图分辨率：保留 `TextEncodeQwenImage21` 的 `resolution` 默认值（1024）即可，速度不变。
+只要在采样之后加一个 `ImageScale`，`width` / `height` 接 `final_width` / `final_height`，`crop` 用 `disabled`，
+把图缩回原图的精确比例。
 
 实测（源图 919×931，1.5K 档）：修前输出 1536×1536、logo 外圈宽高比 1.0125；修后输出 1526×1546、
 外圈宽高比 0.9965（原图 0.9977）。2K 档输出 2035×2061。
@@ -68,8 +67,7 @@ Qwen-Image 2.1 的画布必须是 **32 的倍数**：`ImageScaleToTotalPixels` �
 ## 注意
 
 - Logo 图别选「关」：通用提示词里没有"保持纯平涂/矢量感"的要求，实测会把 Logo 画糊、带网格纹。这档是给照片和插画用的。
-- `TextEncodeQwenImage21` 的 `resolution` 设 0 之后，模型看到的参考图就是放大后的画布（1.5K≈2.4MP、2K≈4.2MP），
-  比固定 1024 更慢、更吃显存；换来的是参考图几何和画布一致，内容不容易"跑形"。
+- `TextEncodeQwenImage21` 的 `resolution` 保持默认 1024 就行。调大（比如 1536/2048）会让模型看到更清楚的参考图，但 2K 档耗时翻倍（实测 55s → 100s）；比例问题由 `final_width` / `final_height` 解决，不用动它。
 
 ## 兼容性
 
