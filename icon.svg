@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" role="img" aria-label="Upscale Presets">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6d5efc"/>
+      <stop offset="1" stop-color="#2c1fa3"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="88" fill="url(#bg)"/>
+  <g fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-weight="700" text-anchor="middle">
+    <text x="200" y="148" font-size="50" opacity="0.7">1K</text>
+    <text x="200" y="226" font-size="74" opacity="0.85">1.5K</text>
+    <text x="200" y="322" font-size="100">2K</text>
+  </g>
+</svg>

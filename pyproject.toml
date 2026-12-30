@@ -1,10 +1,19 @@
 [project]
-name = "comfyui-upscale-presets"
-version = "0.1.0"
+name = "upscale-presets"
+version = "1.0.0"
 description = "Size presets (1K/1.5K/2K) and logo/photo prompt switch for Qwen-Image 2.1 upscale workflows"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"
 dependencies = []
+classifiers = [
+    "Operating System :: OS Independent",
+]
 
 [project.urls]
 Repository = "https://github.com/refrain112888/ComfyUI-Upscale-Presets"
+"Bug Tracker" = "https://github.com/refrain112888/ComfyUI-Upscale-Presets/issues"
+
+[tool.comfy]
+PublisherId = "refrain112888"
+DisplayName = "Qwen Upscale Presets"
+Icon = "https://raw.githubusercontent.com/refrain112888/ComfyUI-Upscale-Presets/main/icon.svg"
