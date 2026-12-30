@@ -1,12 +1,19 @@
 """Qwen 2.1 放大预设：尺寸档位（1K / 1.5K / 2K）+ Logo / 普通图 提示词切换。
 
-一个节点同时给出三样东西：
+一个节点同时给出这些：
   - megapixels：喂给 ImageScaleToTotalPixels.megapixels。
     ComfyUI 里 1 MP = 1024*1024 像素，所以 1.0 / 2.25 / 4.0 对应
     方形 1024² / 1536² / 2048²。
   - prompt：按 logo 开关选 logo 提示词或普通图提示词。
   - prefix：SaveImage 用的文件名前缀，自动带上尺寸和模式。
+  - final_width / final_height：按原图长宽比算出的「精确比例」输出尺寸。
+    Qwen-Image 2.1 的画布必须取 32 的倍数（ImageScaleToTotalPixels 和
+    TextEncodeQwenImage21 都会这样取整），例如 919×931 在 1.5K 档会变成
+    1536×1536，图就被横向拉宽了约 1.3%。采样完成后用这两个尺寸把结果
+    缩回原比例即可（ImageScale，crop=disabled）。
 """
+
+import math
 
 SIZE_TABLE = {"1K": 1.0, "1.5K": 2.25, "2K": 4.0}
 
@@ -28,13 +35,18 @@ NORMAL_PROMPT = (
 class QwenUpscalePreset:
     CATEGORY = "Qwen"
     FUNCTION = "apply"
-    RETURN_TYPES = ("FLOAT", "STRING", "STRING")
-    RETURN_NAMES = ("megapixels", "prompt", "prefix")
+    # 前三个输出保持老顺序，链接不用改；新尺寸追加在最后
+    RETURN_TYPES = ("FLOAT", "STRING", "STRING", "INT", "INT")
+    RETURN_NAMES = ("megapixels", "prompt", "prefix", "final_width", "final_height")
 
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {
+                "image": (
+                    "IMAGE",
+                    {"tooltip": "原图。只用来读长宽比，按它算出精确比例的最终尺寸。"},
+                ),
                 "size": (
                     list(SIZE_TABLE.keys()),
                     {
@@ -56,10 +68,18 @@ class QwenUpscalePreset:
             }
         }
 
-    def apply(self, size, logo, prompt_logo, prompt_normal):
+    def apply(self, image, size, logo, prompt_logo, prompt_normal):
+        megapixels = SIZE_TABLE[size]
         prompt = (prompt_logo if logo else prompt_normal).replace("{size}", size)
         prefix = "Qwen21_%s_%s" % (size, "Logo" if logo else "NoLogo")
-        return (SIZE_TABLE[size], prompt, prefix)
+
+        # IMAGE 是 [batch, height, width, channels]
+        height, width = image.shape[1], image.shape[2]
+        scale = math.sqrt(megapixels * 1024 * 1024 / (width * height))
+        final_width = max(1, int(round(width * scale)))
+        final_height = max(1, int(round(height * scale)))
+
+        return (megapixels, prompt, prefix, final_width, final_height)
 
 
 NODE_CLASS_MAPPINGS = {"QwenUpscalePreset": QwenUpscalePreset}

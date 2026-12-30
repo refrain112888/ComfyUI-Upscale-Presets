@@ -1,7 +1,7 @@
 # ComfyUI-Upscale-Presets
 
 一个很小的 ComfyUI 自定义节点：把「放大尺寸档位」和「Logo / 普通图模式」做成下拉和开关，
-并输出放大工作流要用的 `megapixels`、提示词和文件名前缀。
+并输出放大工作流要用的 `megapixels`、提示词、文件名前缀，以及一组**保持原图比例**的最终尺寸。
 
 为 **Qwen-Image 2.1 (Turbo)** 这类按"像素预算"生成的工作流写的，也可以接到任何
 用 `ImageScaleToTotalPixels` 的放大流程里。
@@ -23,7 +23,8 @@ git clone https://github.com/refrain112888/ComfyUI-Upscale-Presets
 
 | 输入 | 说明 |
 |---|---|
-| `size` | `1K` / `1.5K` / `2K` → 输出 `megapixels` = 1.0 / 2.25 / 4.0。ComfyUI 里 1 MP = 1024×1024 像素，所以方形正好是 1024² / 1536² / 2048²，非方形按比例（实际尺寸还受 `resolution_steps` 取整影响）。 |
+| `image` | 原图。只用来读长宽比，按它算 `final_width` / `final_height`。 |
+| `size` | `1K` / `1.5K` / `2K` → 输出 `megapixels` = 1.0 / 2.25 / 4.0。ComfyUI 里 1 MP = 1024×1024 像素，所以方形正好是 1024² / 1536² / 2048²，非方形按比例。 |
 | `logo` | 开 = Logo/图标提示词（矢量感、纯平涂、不加元素）；关 = 普通图片放大提示词（保构图/光影/文字，只提清晰度）。 |
 | `prompt_logo` | Logo/图标模式的提示词，可自行修改。 |
 | `prompt_normal` | 普通图片模式的提示词，可自行修改。 |
@@ -37,25 +38,38 @@ git clone https://github.com/refrain112888/ComfyUI-Upscale-Presets
 | `megapixels` (FLOAT) | → `ImageScaleToTotalPixels.megapixels` |
 | `prompt` (STRING) | → `TextEncodeQwenImage21.prompt`（或任何吃提示词的节点） |
 | `prefix` (STRING) | → `SaveImage.filename_prefix`，得到 `Qwen21_2K_Logo` / `Qwen21_2K_NoLogo` 这样的前缀 |
+| `final_width` / `final_height` (INT) | → 采样之后 `ImageScale` 的 `width` / `height`，把图缩回原图比例 |
 
 ### 典型接法
 
 ```
-LoadImage ──┐
-            ├─> QwenUpscalePreset ──megapixels──> ImageScaleToTotalPixels ──> GetImageSize ──> EmptyLatentImage
-            │        └──prompt─────────────────────> TextEncodeQwenImage21
-            │        └──prefix─────────────────────> SaveImage.filename_prefix
+LoadImage ──┬─> QwenUpscalePreset ──megapixels──> ImageScaleToTotalPixels ──> GetImageSize ──> EmptyLatentImage
+            │        ├──prompt──────────────────> TextEncodeQwenImage21（resolution = 0）
+            │        ├──prefix──────────────────> SaveImage.filename_prefix
+            │        └──final_width/height──────> ImageScale（采样后缩回原比例）──> SaveImage
+            └──────────────────────────────────> TextEncodeQwenImage21.images.image_1
 ```
 
-完整例子见 [`examples/qwen21_logo_upscale.json`](examples/qwen21_logo_upscale.json)：把它拖进
-ComfyUI（或放进 `user/default/workflows/`），LoadImage 换成自己的图就行。例子里用的是
-Qwen-Image-2.1-Turbo 的 int8 量化模型（`qwen_image_2.1_turbo_int8_convrot.safetensors` /
-`qwen3vl_8b_int8_convrot.safetensors` / `qwen_image_2.1_vae_bf16.safetensors`），没有的话改成自己的模型名。
+## 为什么需要 final_width / final_height（比例会变的问题）
+
+Qwen-Image 2.1 的画布必须是 **32 的倍数**：`ImageScaleToTotalPixels` 的 `resolution_steps` 取整和
+`TextEncodeQwenImage21` 缩放参考图的公式都按 32 取整。所以 919×931 这种原图在 1.5K 档会变成
+**1536×1536**（横向被拉宽约 1.3%），直接保存就是变形的。官方文档也提醒：编辑时采样画布要贴近
+（和）参考图缩放后的尺寸，否则 "the edit can shift"。完整做法：
+
+1. `TextEncodeQwenImage21` 的 `resolution` 设 **0** —— 参考图保持自己的像素尺寸（已和画布一致），
+   几何不会错位；
+2. 采样完用 `ImageScale`，`width` / `height` 接 `final_width` / `final_height`，`crop` 用 `disabled`，
+   把图缩回原图的精确比例。
+
+实测（源图 919×931，1.5K 档）：修前输出 1536×1536、logo 外圈宽高比 1.0125；修后输出 1526×1546、
+外圈宽高比 0.9965（原图 0.9977）。2K 档输出 2035×2061。
 
 ## 注意
 
 - Logo 图别选「关」：通用提示词里没有"保持纯平涂/矢量感"的要求，实测会把 Logo 画糊、带网格纹。这档是给照片和插画用的。
-- `TextEncodeQwenImage21` 的 `resolution` 是喂给模型的参考图尺寸，默认 1024。2K 档下模型看到的参考图只有约 1 MP，细节基本靠它补；想要更保真可以把它也调到 2048（更吃显存、更慢）。
+- `TextEncodeQwenImage21` 的 `resolution` 设 0 之后，模型看到的参考图就是放大后的画布（1.5K≈2.4MP、2K≈4.2MP），
+  比固定 1024 更慢、更吃显存；换来的是参考图几何和画布一致，内容不容易"跑形"。
 
 ## 兼容性
 
